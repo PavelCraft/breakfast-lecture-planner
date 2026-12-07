@@ -256,6 +256,7 @@
       {% if editor_form %}
         <div id="main-post-editor" class="main-post-editor" hidden>
           <form id="main-post-editor-form" class="main-post-editor-form">
+            <button type="button" class="btn btn-outline-secondary" id="append-schedule-week">Добавить следующую неделю</button>
             {% csrf_token %}
             <div class="schedule-editor-controls" data-marker-controls="main">
               <div class="main-post-editor-actions main-post-editor-actions-top schedule-editor-save-actions">
@@ -301,6 +302,7 @@
 
 <script src="{% static 'js/timer.js' %}"></script>
 {% if editor_form %}<script src="{% static 'js/calendar_markers.js' %}" defer></script>{% endif %}
+{% if editor_form %}<script src="{% static 'js/append_schedule_week.js' %}" defer></script>{% endif %}
 {% if home_scene.background and user.is_authenticated %}<script src="{% static 'js/home_scene.js' %}" defer></script>{% endif %}
 
 {% if editor_form %}<script>

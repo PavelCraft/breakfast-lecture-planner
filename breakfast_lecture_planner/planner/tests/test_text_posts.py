@@ -118,6 +118,15 @@ class TextPostPageTests(TestCase):
         self.assertContains(response, 'window.scheduleEditLockScope = "schedule"')
         self.assertContains(response, "js/hashtag_mentions.js")
 
+    def test_calendar_hashtags_are_only_visible_to_signed_in_users(self):
+        Post.objects.filter(pk=14).update(content="<p>Programa #Pasninkas</p>")
+        url = reverse("planner:vaishnava_calendar")
+        response = self.client.get(url)
+        self.assertContains(response, "Programa")
+        self.assertNotContains(response, "#Pasninkas")
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(url), "Programa #Pasninkas")
+
     def test_latest_data_migration_renames_the_intermediate_heading(self):
         post = Post.objects.get(pk=21)
         post.title = "Kūryba"

@@ -377,7 +377,7 @@ document.addEventListener("DOMContentLoaded", () => {
           `repeating-linear-gradient(135deg, ${kinds.map((kind, index) => `${softCategoryColors[kind]} ${index * stripe}px ${(index + 1) * stripe}px`).join(", ")})`
         );
       }
-      if (kinds.length) {
+      if (kinds.length && calendar.dataset.showCategoryLabels === "true") {
         const labels = document.createElement("span");
         labels.className = "schedule-calendar__event-labels";
         kinds.forEach((kind) => {

@@ -8,6 +8,7 @@
          data-schedule-url="{% url 'planner:daily_schedule' %}"
          data-edit-icon="{% static 'icons/pen-to-square-regular-full.svg' %}"
          data-can-edit="{% if daily_schedule_form %}true{% else %}false{% endif %}"
+         data-show-category-labels="{{ request.user.is_authenticated|yesno:'true,false' }}"
          data-locale="{{ LANGUAGE_CODE }}"
          data-today="{{ calendar_today }}"
          data-weekdays-short="{% translate 'Mon|Tue|Wed|Thu|Fri|Sat|Sun' %}"

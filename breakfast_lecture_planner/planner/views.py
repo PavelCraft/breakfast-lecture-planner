@@ -566,6 +566,8 @@ class PostDetailView(DetailView):
         context = super().get_context_data(**kwargs)
         post = self.get_object()
         context["content"] = markdown(post.content)
+        if post.pk == 14 and not self.request.user.is_authenticated:
+            context["content"] = public_day_content(context["content"])
         context["content_has_heading"] = bool(
             re.search(r"<h[1-3]\b", context["content"], flags=re.IGNORECASE)
         )
