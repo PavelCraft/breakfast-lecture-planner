@@ -256,7 +256,6 @@
       {% if editor_form %}
         <div id="main-post-editor" class="main-post-editor" hidden>
           <form id="main-post-editor-form" class="main-post-editor-form">
-            <button type="button" class="btn btn-outline-secondary" id="append-schedule-week">Добавить следующую неделю</button>
             {% csrf_token %}
             <div class="schedule-editor-controls" data-marker-controls="main">
               <div class="main-post-editor-actions main-post-editor-actions-top schedule-editor-save-actions">
@@ -268,6 +267,7 @@
             {{ editor_form.media }}
             {{ editor_form.content }}
             <div class="main-post-editor-actions">
+              <button type="button" class="btn btn-outline-secondary" id="append-schedule-week">Добавить следующую неделю</button>
               <button type="submit" class="btn btn-success">Сохранить</button>
               <button type="button" class="btn btn-secondary close-main-post-editor">Отмена</button>
             </div>
