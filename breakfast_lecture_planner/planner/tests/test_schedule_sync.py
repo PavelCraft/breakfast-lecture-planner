@@ -637,6 +637,22 @@ class ScheduleEditingTests(TestCase):
         )
         notify.assert_not_called()
 
+    def test_validating_schedule_draft_uses_submitted_text_without_saving(self):
+        today = timezone.localdate()
+        monday = today - timedelta(days=today.weekday())
+        following = monday + timedelta(days=7)
+        original = Post.objects.get(pk=12).content
+        draft = "".join(week_html(*day.isocalendar()[:2]) for day in (monday, following))
+        self.first.post(reverse("planner:schedule_edit_lock"), {"action": "acquire", "token": "first"})
+        response = self.first.post(
+            reverse("planner:post-edit", args=[12]),
+            {"action": "validate-schedule-draft", "content": draft, "edit_lock_token": "first"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["day_dates"][-1], (following + timedelta(days=6)).isoformat())
+        self.assertEqual(Post.objects.get(pk=12).content, original)
+
     def test_daily_edit_updates_big_schedule(self):
         today = timezone.localdate()
         lock_url = reverse("planner:schedule_edit_lock")

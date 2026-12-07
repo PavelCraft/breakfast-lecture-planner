@@ -1,7 +1,35 @@
-document.getElementById("append-schedule-week")?.addEventListener("click", () => {
+document.getElementById("append-schedule-week")?.addEventListener("click", async ({ currentTarget: button }) => {
   const editor = window.editors?.id_content;
-  const dates = window.scheduleMarkerMainContext?.dayDates;
   if (!editor) return;
+  const form = button.form;
+  const draft = editor.getData();
+  const token = window.scheduleEditLock.token;
+  const body = new FormData(form);
+  body.set("content", draft);
+  body.set("action", "validate-schedule-draft");
+  body.set("edit_lock_token", token);
+  let dates;
+  button.disabled = true;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Не удалось проверить расписание.");
+    dates = result.day_dates;
+  } catch (error) {
+    if (!form.closest("[hidden]")) alert(error.message);
+    return;
+  } finally {
+    button.disabled = false;
+  }
+  if (form.closest("[hidden]") || window.scheduleEditLock.token !== token) return;
+  if (editor.getData() !== draft) {
+    alert("Текст изменился во время проверки. Нажмите кнопку ещё раз.");
+    return;
+  }
 
   const weekdays = ["Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis",
     "Penktadienis", "Šeštadienis", "Sekmadienis"];
@@ -14,17 +42,10 @@ document.getElementById("append-schedule-week")?.addEventListener("click", () =>
   };
   const heading = (date, index) => `${date.getUTCDate()} d. ${weekdays[index]}`;
   const previousSunday = new Date(dates?.at(-1) || NaN);
-  const previousMonday = new Date(+previousSunday - 6 * dayMs);
-  const doc = new DOMParser().parseFromString(editor.getData(), "text/html");
+  const doc = new DOMParser().parseFromString(draft, "text/html");
   const blocks = [...doc.body.children];
-  const boundary = blocks.findLastIndex((node) =>
-    /^savait[ėe]\s*[-–—№#]/i.test(node.textContent.trim()));
-  const lastWeek = blocks.slice(boundary + 1).filter((node) => node.tagName === "H6");
-  if (previousSunday.getUTCDay() !== 0 || boundary < 0 ||
-      Number(blocks[boundary].textContent.trim().match(/\d+$/)?.[0]) !== isoWeek(previousMonday) ||
-      lastWeek.length !== 7 || lastWeek.some((node, index) =>
-        node.textContent.trim() !== heading(new Date(+previousMonday + index * dayMs), index))) {
-    alert("Не удалось определить последнюю полную неделю. Проверьте заголовки и сохраните исправленное расписание, затем откройте редактор снова.");
+  if (previousSunday.getUTCDay() !== 0) {
+    alert("Последняя неделя должна заканчиваться воскресеньем.");
     return;
   }
 
@@ -44,6 +65,8 @@ document.getElementById("append-schedule-week")?.addEventListener("click", () =>
     const inserted = editor.model.insertContent(fragment, position);
     writer.setSelection(inserted.start);
   });
-  dates.push(...nextDates.map((date) => date.toISOString().slice(0, 10)));
+  if (window.scheduleMarkerMainContext) {
+    window.scheduleMarkerMainContext.dayDates = [...dates, ...nextDates.map((date) => date.toISOString().slice(0, 10))];
+  }
   editor.editing.view.focus();
 });

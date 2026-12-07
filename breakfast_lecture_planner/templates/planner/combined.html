@@ -255,7 +255,7 @@
       </div>
       {% if editor_form %}
         <div id="main-post-editor" class="main-post-editor" hidden>
-          <form id="main-post-editor-form" class="main-post-editor-form">
+          <form id="main-post-editor-form" class="main-post-editor-form" action="{% url 'planner:post-edit' object.id %}">
             {% csrf_token %}
             <div class="schedule-editor-controls" data-marker-controls="main">
               <div class="main-post-editor-actions main-post-editor-actions-top schedule-editor-save-actions">

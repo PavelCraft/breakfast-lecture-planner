@@ -631,6 +631,15 @@ class PostUpdateView(UpdateView):
         previous_content = self.object.content
         form = self.get_form()
 
+        if post_id == 12 and request.POST.get("action") == "validate-schedule-draft":
+            if not form.is_valid():
+                return JsonResponse({"error": "Введите текст расписания."}, status=400)
+            try:
+                parsed = parse_schedule(form.cleaned_data["content"], reference_date=_vilnius_today())
+            except ScheduleStructureError as error:
+                return JsonResponse({"error": str(error)}, status=400)
+            return JsonResponse({"day_dates": [day.date.isoformat() for day in parsed.days]})
+
         if form.is_valid():
             self.object = form.save()
             warning = None
