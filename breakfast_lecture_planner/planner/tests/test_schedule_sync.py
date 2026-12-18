@@ -21,6 +21,7 @@ from planner.services.schedule_parser import (
     parse_schedule,
     parse_week_number,
     replace_day_content,
+    validate_schedule_edit,
 )
 from planner.services.schedule_archive import archive_previous_week
 
@@ -50,6 +51,21 @@ def week_html(year, week, wrapped=False):
 
 
 class ScheduleParserTests(TestCase):
+    def test_schedule_edit_cannot_drop_an_entire_week(self):
+        reference = date(2026, 12, 14)
+        current = week_html(2026, 51)
+        previous = week_html(2026, 50)
+        with self.assertRaisesRegex(ScheduleStructureError, "№50"):
+            validate_schedule_edit(current, previous + current, reference)
+
+    def test_day_heading_must_not_be_inside_programme_list(self):
+        content = week_html(2026, 51).replace(
+            '<h6 style="margin-left:0">14 d. Pirmadienis</h6>',
+            '<ul><li><h6>14 d. Pirmadienis</h6></li></ul>',
+        )
+        with self.assertRaisesRegex(ScheduleStructureError, "внутри списка"):
+            parse_schedule(content, date(2026, 12, 14))
+
     def test_accepts_tolerant_week_markers_without_regular_expression(self):
         for marker in ("savaitė—33", "SAVAITĖ - 33", "savaitė № 33", "savaite#33"):
             self.assertEqual(parse_week_number(marker), 33)
@@ -398,7 +414,9 @@ class ScheduleEditingTests(TestCase):
             {"content": marked, "edit_lock_token": "first"},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
-        self.assertIn("Конец Картики", response.json()["warning"])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Конец Картики", response.json()["error"])
+        self.assertEqual(Post.objects.get(pk=12).content, self.content)
         self.assertFalse(CalendarPeriod.objects.exists())
 
     def test_daily_marker_edit_updates_metadata_and_normalizes_hashtags(self):
@@ -619,7 +637,7 @@ class ScheduleEditingTests(TestCase):
         self.assertEqual(period.ends_on, current_monday)
 
     @patch("planner.views.queue_admin_notification")
-    def test_invalid_big_text_is_saved_without_changing_daily_rows(self, notify):
+    def test_invalid_big_text_leaves_published_schedule_unchanged(self, notify):
         today = timezone.localdate()
         DailySchedule.objects.create(date=today, content="<p>Published</p>")
         lock_url = reverse("planner:schedule_edit_lock")
@@ -629,9 +647,9 @@ class ScheduleEditingTests(TestCase):
             {"content": "<p>savanna — 33</p>", "edit_lock_token": "first"},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.json()["warning"])
-        self.assertEqual(Post.objects.get(pk=12).content, "<p>savanna — 33</p>")
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(response.json()["error"])
+        self.assertEqual(Post.objects.get(pk=12).content, self.content)
         self.assertEqual(
             DailySchedule.objects.get(date=today).content, "<p>Published</p>"
         )

@@ -896,6 +896,23 @@
   top: var(--schedule-editor-controls-height, 0px) !important;
 }
 
+#schedule-draft-error {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border-left: 3px solid #ad4336;
+  color: #842e24;
+  font-size: .9rem;
+}
+
+#schedule-draft-error summary { cursor: pointer; }
+
+#schedule-draft-error [data-draft-message] {
+  max-height: 18vh;
+  overflow: auto;
+  white-space: pre-line;
+}
+
 .schedule-editor-controls .schedule-editor-save-actions {
   margin: 0;
 }

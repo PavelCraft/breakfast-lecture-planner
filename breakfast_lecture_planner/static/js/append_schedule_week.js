@@ -55,9 +55,22 @@ document.getElementById("append-schedule-week")?.addEventListener("click", async
   const label = (date) => `${months[date.getUTCMonth()]} ${date.getUTCDate()} d.`;
   const lastBlock = blocks.filter((node) => node.textContent.trim() || node.tagName === "HR").at(-1);
   const separator = lastBlock?.tagName === "HR" ? "" : "<hr>";
+  const reading = "7:50 — „Šrimad-Bhagavatam“";
+  const breakfast = "pusryčiai — Jugapryja matadži";
+  const programme = [
+    ["7:50 — Jo Dieviškoji Kilnybė A.Č. Bhaktivedanta Svamis Šrila Prabhupada", "pusryčiai — Vrindavan bihari prabhu"],
+    [reading, breakfast, "18:30 — „Bhagavad-gitos“ skaitiniai Šatakula prabhu"],
+    [reading, "pusryčiai — derinama", "17:00 — Kirtanų vakaras"],
+    [reading, breakfast, "18:30 — „Bhakta programa“ Šatakula prabhu"],
+    [reading, "* registracija šeštadienio pietums vyksta nuo sekmadienio 04:00 iki penktadienio 22:00", "pusryčiai — derinama"],
+    [reading, "pusryčiai — Ravi Locena prabhu", "pietūs — derinama"],
+    [reading, breakfast, "11.00 – Sekmadieninė svečių programa Paskaita – derinama",
+      "Sekmadieniniai pietūs — derinama", "15:00 — Harinama"],
+  ];
   const html = separator + `<h2>savaitė — ${isoWeek(monday)}</h2>` +
     `<h4>${label(monday)} — ${label(sunday)}</h4>` +
-    nextDates.map((date, index) => `<h6>${heading(date, index)}</h6><ul><li>derinama</li></ul>`).join("");
+    nextDates.map((date, index) => `<h6>${heading(date, index)}</h6><ul>` +
+      programme[index].map((line) => `<li>${line}</li>`).join("") + "</ul>").join("");
   const fragment = editor.data.toModel(editor.data.processor.toView(html));
   editor.model.change((writer) => {
     const root = editor.model.document.getRoot();

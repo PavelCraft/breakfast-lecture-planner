@@ -2,6 +2,7 @@ import html
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+from bs4 import BeautifulSoup
 
 from calendar_utils.utils import lunch_countdown_context, lunch_registration_deadline
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -29,7 +30,7 @@ from .forms import (
 )
 from .models import CalendarPeriod, DailySchedule, HomeScene, LunchParticipant, Post, ScheduleEditLock
 from .services.calendar_markers import categories_in_html, decorated_main_content, public_day_content
-from .services.schedule_parser import ScheduleStructureError, parse_schedule
+from .services.schedule_parser import ScheduleStructureError, parse_schedule, validate_schedule_edit
 from .services.schedule_sync import sync_daily_schedules, sync_day_to_main_schedule
 from .services.vaishnava_calendar_sync import (
     sync_calendar_post_to_main,
@@ -635,24 +636,36 @@ class PostUpdateView(UpdateView):
             if not form.is_valid():
                 return JsonResponse({"error": "Введите текст расписания."}, status=400)
             try:
-                parsed = parse_schedule(form.cleaned_data["content"], reference_date=_vilnius_today())
+                parsed = validate_schedule_edit(form.cleaned_data["content"], previous_content, _vilnius_today())
             except ScheduleStructureError as error:
                 return JsonResponse({"error": str(error)}, status=400)
-            return JsonResponse({"day_dates": [day.date.isoformat() for day in parsed.days]})
+            result = {"day_dates": [day.date.isoformat() for day in parsed.days]}
+            if request.POST.get("preview") == "1":
+                result["preview"] = [
+                    {"date": day.date.isoformat(), "text": BeautifulSoup(day.content, "html.parser").get_text("\n", strip=True)}
+                    for day in parsed.days
+                ]
+            return JsonResponse(result)
 
         if form.is_valid():
-            self.object = form.save()
             warning = None
             if self.object.pk == 12:
                 try:
-                    self.object, _ = sync_main_post_to_calendar(
-                        self.object,
-                        previous_content,
-                        reference_date=_vilnius_today(),
-                    )
+                    with transaction.atomic():
+                        published = Post.objects.select_for_update().get(pk=12)
+                        previous_content = published.content
+                        validate_schedule_edit(form.cleaned_data["content"], previous_content, _vilnius_today())
+                        self.object = form.save()
+                        self.object, _ = sync_main_post_to_calendar(
+                            self.object,
+                            previous_content,
+                            reference_date=_vilnius_today(),
+                        )
                 except ScheduleStructureError as error:
-                    warning = str(error)
-            elif self.object.pk == 14:
+                    return JsonResponse({"error": str(error)}, status=400)
+            else:
+                self.object = form.save()
+            if self.object.pk == 14:
                 try:
                     self.object, _ = sync_calendar_post_to_main(
                         self.object,

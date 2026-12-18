@@ -91,7 +91,7 @@ def _week_monday(week_number, reference):
     return min(candidates, key=lambda value: abs((value - current_monday).days))
 
 
-def parse_schedule(html, reference_date=None):
+def parse_schedule(html, reference_date=None, *, require_current_week=True):
     reference_date = reference_date or date.today()
     soup = BeautifulSoup(html or "", "html.parser")
     top_tags = [node for node in soup.contents if isinstance(node, Tag)]
@@ -149,6 +149,10 @@ def parse_schedule(html, reference_date=None):
             for candidate in candidates:
                 match = DAY_MARKER.fullmatch(_text(candidate).casefold())
                 if match:
+                    if candidate.name in {"ul", "ol", "li"} or candidate.find_parent(["ul", "ol", "li"]):
+                        errors.append(
+                            f"В неделе №{number} заголовок «{_text(candidate)}» находится внутри списка. Вынесите его в отдельный заголовок."
+                        )
                     day_positions.append((offset, candidate, match))
                     break
         if len(day_positions) != 7:
@@ -166,6 +170,8 @@ def parse_schedule(html, reference_date=None):
                     f"В неделе №{number} день «{match.group(2)}» указан дважды."
                 )
             seen_weekdays.add(weekday)
+            if weekday != day_index:
+                errors.append(f"В неделе №{number} дни должны идти по порядку, с понедельника по воскресенье.")
             if expected.day != day_number:
                 errors.append(
                     f"В неделе №{number} заголовок «{_text(heading)}» не совпадает с датой {expected:%d.%m.%Y}."
@@ -179,13 +185,30 @@ def parse_schedule(html, reference_date=None):
             content = "".join(str(node) for node in content_nodes).strip()
             days.append(ParsedDay(expected, content))
     current_monday = reference_date - timedelta(days=reference_date.weekday())
-    if not any(monday == current_monday for monday, _ in week_blocks):
+    if require_current_week and not any(monday == current_monday for monday, _ in week_blocks):
         errors.append(
             f"Не найдено расписание текущей недели, начинающейся {current_monday:%d.%m.%Y}."
         )
     if errors:
         raise ScheduleStructureError(errors)
     return ParsedSchedule(soup=soup, days=days, week_blocks=week_blocks)
+
+
+def validate_schedule_edit(html, previous_html, reference_date):
+    parsed = parse_schedule(html, reference_date)
+    try:
+        previous = parse_schedule(previous_html, reference_date, require_current_week=False)
+    except ScheduleStructureError:
+        # A legacy malformed schedule must still be repairable.
+        return parsed
+    missing = sorted({m for m, _ in previous.week_blocks} - {m for m, _ in parsed.week_blocks})
+    if missing:
+        raise ScheduleStructureError([
+            "Нельзя удалить целые недели обычным сохранением: "
+            + ", ".join(f"№{m.isocalendar().week} (с {m:%d.%m.%Y})" for m in missing)
+            + ". Верните их в черновик."
+        ])
+    return parsed
 
 
 def replace_day_content(html, target_date, new_content, reference_date=None):

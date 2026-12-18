@@ -263,10 +263,21 @@
                 <button type="button" class="btn btn-secondary close-main-post-editor">Отмена</button>
               </div>
               {% include "planner/includes/calendar_marker_buttons.html" %}
+              <details id="schedule-draft-error" hidden>
+                <summary>Ошибка в расписании</summary>
+                <div data-draft-message></div>
+                <button type="button" class="btn btn-outline-secondary" data-draft-rollback hidden>Вернуть черновик до ошибки</button>
+              </details>
+              <button type="button" class="btn btn-outline-secondary" data-draft-undo-rollback hidden>Отменить откат</button>
             </div>
             {{ editor_form.media }}
             {{ editor_form.content }}
+            <section id="schedule-day-preview" hidden>
+              <label>День для проверки <select aria-label="День для проверки"></select></label>
+              <div data-preview-text style="white-space: pre-line"></div>
+            </section>
             <div class="main-post-editor-actions">
+              <button type="button" class="btn btn-outline-secondary" id="preview-schedule-days">Проверить текст по дням</button>
               <button type="button" class="btn btn-outline-secondary" id="append-schedule-week">Добавить следующую неделю</button>
               <button type="submit" class="btn btn-success">Сохранить</button>
               <button type="button" class="btn btn-secondary close-main-post-editor">Отмена</button>
@@ -303,6 +314,7 @@
 <script src="{% static 'js/timer.js' %}"></script>
 {% if editor_form %}<script src="{% static 'js/calendar_markers.js' %}" defer></script>{% endif %}
 {% if editor_form %}<script src="{% static 'js/append_schedule_week.js' %}" defer></script>{% endif %}
+{% if editor_form %}<script src="{% static 'js/schedule_draft.js' %}" defer></script>{% endif %}
 {% if home_scene.background and user.is_authenticated %}<script src="{% static 'js/home_scene.js' %}" defer></script>{% endif %}
 
 {% if editor_form %}<script>
@@ -378,6 +390,7 @@
         };
         postContent.hidden = true;
         mainPostEditor.hidden = false;
+        window.mainScheduleDraft?.start(editor, "{{ request.user.pk|escapejs }}");
         editor.editing.view.focus();
       } catch (error) {
         await window.scheduleEditLock.release('main-schedule');
@@ -386,6 +399,7 @@
   };
 
   const closeMainEditor = async () => {
+      window.mainScheduleDraft?.discard();
       mainPostEditor.hidden = true;
       postContent.hidden = false;
       await window.scheduleEditLock.release('main-schedule');
@@ -400,6 +414,7 @@
   mainPostEditorForm?.addEventListener('submit', function(event) {
       event.preventDefault(); // Предотвратить перезагрузку страницы
       const formData = new FormData(this);
+      formData.set('content', window.editors.id_content.getData());
       formData.append('edit_lock_token', window.scheduleEditLock.token);
 
       fetch("{% url 'planner:post-edit' object.id %}", {
@@ -426,7 +441,7 @@
           }
       })
       .catch(error => {
-          console.error(error);
+          window.mainScheduleDraft?.report(error.message, true);
       });
   });
 </script>{% endif %}

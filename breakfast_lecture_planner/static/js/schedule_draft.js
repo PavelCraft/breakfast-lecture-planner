@@ -1,0 +1,157 @@
+(() => {
+  const panel = document.getElementById("schedule-draft-error");
+  if (!panel) return;
+  const form = panel.closest("form");
+  const rollback = panel.querySelector("[data-draft-rollback]");
+  const undo = form.querySelector("[data-draft-undo-rollback]");
+  const message = panel.querySelector("[data-draft-message]");
+  const preview = document.getElementById("schedule-day-preview");
+  const picker = preview.querySelector("select");
+  let previewDays = [];
+  picker.addEventListener("change", () => {
+    preview.querySelector("[data-preview-text]").textContent =
+      previewDays.find((day) => day.date === picker.value)?.text || "На этот день текста нет.";
+  });
+  document.getElementById("preview-schedule-days").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const s = session;
+    if (!s) return;
+    const draft = s.editor.getData();
+    const body = new FormData(form);
+    body.set("content", draft);
+    body.set("action", "validate-schedule-draft");
+    body.set("edit_lock_token", window.scheduleEditLock.token);
+    body.set("preview", "1");
+    button.disabled = true;
+    try {
+      const response = await fetch(form.action, { method: "POST", body });
+      const result = await response.json();
+      if (session !== s || draft !== s.editor.getData()) return;
+      if (!response.ok) throw new Error(result.error || "Не удалось показать расписание по дням.");
+      previewDays = result.preview;
+      picker.replaceChildren(...previewDays.map((day) => new Option(day.date, day.date)));
+      picker.dispatchEvent(new Event("change"));
+      preview.hidden = false;
+    } catch (error) {
+      if (session === s && draft === s.editor.getData()) report(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  let session;
+
+  function report(error, expand = false) {
+    if (!session) return;
+    if (expand || panel.hidden || message.textContent !== error) panel.open = true;
+    message.textContent = error;
+    panel.hidden = !error;
+    rollback.hidden = session.valid == null;
+  }
+
+  function store(s, draft) {
+    try {
+      if (draft === s.base) localStorage.removeItem(s.key);
+      else localStorage.setItem(s.key, JSON.stringify({ base: s.base, draft, valid: s.valid }));
+    } catch (error) {
+      console.warn("Не удалось сохранить черновик в браузере.", error);
+    }
+  }
+
+  function schedule(s, delay = 2000) {
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => validate(s), delay);
+  }
+
+  async function validate(s) {
+    if (session !== s || s.pending) return;
+    const draft = s.editor.getData();
+    if (draft === s.checked) return;
+    const body = new FormData(form);
+    body.set("content", draft);
+    body.set("action", "validate-schedule-draft");
+    body.set("edit_lock_token", window.scheduleEditLock.token);
+    s.pending = true;
+    try {
+      const response = await fetch(form.action, { method: "POST", body });
+      const result = await response.json();
+      if (session !== s) return;
+      if (response.ok) {
+        s.valid = draft;
+        store(s, s.editor.getData());
+      }
+      if (draft !== s.editor.getData()) return;
+      s.checked = draft;
+      report(response.ok ? "" : result.error || "Не удалось проверить расписание.");
+    } catch {
+      if (session === s && draft === s.editor.getData()) {
+        report("Не удалось проверить расписание. Черновик не опубликован.");
+      }
+    } finally {
+      s.pending = false;
+      if (session === s && s.editor.getData() !== draft) schedule(s);
+    }
+  }
+
+  rollback.addEventListener("click", () => {
+    if (session?.valid != null) {
+      session.beforeRollback = session.editor.getData();
+      session.editor.setData(session.valid);
+      undo.hidden = false;
+      report("");
+      session.editor.editing.view.focus();
+    }
+  });
+  undo.addEventListener("click", () => {
+    if (!session || session.beforeRollback == null) return;
+    session.editor.setData(session.beforeRollback);
+    undo.hidden = true;
+    session.editor.editing.view.focus();
+  });
+
+  window.mainScheduleDraft = {
+    start(editor, user) {
+      const s = { editor, key: `main-schedule-draft:${user}`, base: editor.getData(), valid: null };
+      session = s;
+      undo.hidden = true;
+      preview.hidden = true;
+      report("");
+      try {
+        const saved = JSON.parse(localStorage.getItem(s.key));
+        if (saved?.base === s.base && typeof saved.draft === "string") {
+          s.valid = saved.valid ?? null;
+          editor.setData(saved.draft);
+        } else if (saved && typeof saved.draft === "string") {
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(new Blob([saved.draft], { type: "text/html;charset=utf-8" }));
+          link.download = "schedule-draft.html";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          report("Опубликованное расписание изменилось. Старый черновик скачан для сверки.");
+        }
+      } catch (error) {
+        console.warn(error);
+      }
+      s.changed = () => {
+        preview.hidden = true;
+        undo.hidden = true;
+        const draft = editor.getData();
+        const largeChange = Math.abs(draft.length - (s.lastLength ?? s.base.length)) >= 400;
+        s.lastLength = draft.length;
+        store(s, draft);
+        schedule(s, largeChange ? 250 : 2000);
+      };
+      editor.model.document.on("change:data", s.changed);
+      schedule(s, 0);
+    },
+    discard() {
+      if (!session) return;
+      const s = session;
+      session = null;
+      clearTimeout(s.timer);
+      s.editor.model.document.off("change:data", s.changed);
+      try { localStorage.removeItem(s.key); } catch { /* Storage is optional. */ }
+      panel.hidden = true;
+    },
+    report,
+  };
+})();
