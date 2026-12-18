@@ -907,6 +907,19 @@
 
 #schedule-draft-error summary { cursor: pointer; }
 
+.schedule-editor-controls.is-error-pinned {
+  position: fixed;
+  top: var(--schedule-viewport-top, 0px);
+  z-index: 1000;
+  margin: 0;
+}
+
+.main-post-editor.has-pinned-error .ck-sticky-panel__content_sticky {
+  top: calc(var(--schedule-viewport-top, 0px) + var(--schedule-editor-controls-height, 0px)) !important;
+}
+
+#schedule-draft-error a { display: inline-block; margin-right: .5em; }
+
 #schedule-draft-error [data-draft-message] {
   max-height: 18vh;
   overflow: auto;

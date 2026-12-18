@@ -5,6 +5,57 @@
   const rollback = panel.querySelector("[data-draft-rollback]");
   const undo = form.querySelector("[data-draft-undo-rollback]");
   const message = panel.querySelector("[data-draft-message]");
+  const controls = panel.closest(".schedule-editor-controls");
+  const container = form.closest(".main-post-editor");
+  const spacer = form.querySelector("[data-draft-controls-spacer]");
+  let audioContext;
+  let sound;
+  async function enableSound() {
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      if (!audioContext) {
+        audioContext = new Audio();
+        sound = fetch(panel.dataset.errorSound)
+          .then((response) => response.arrayBuffer())
+          .then((bytes) => audioContext.decodeAudioData(bytes))
+          .catch(() => null);
+      }
+      await audioContext.resume();
+    } catch { /* A browser may disable audio. */ }
+  }
+  async function playError() {
+    const buffer = await sound;
+    if (!buffer || panel.hidden || audioContext?.state !== "running") return;
+    const source = audioContext.createBufferSource();
+    const gain = audioContext.createGain();
+    gain.gain.value = 0.45;
+    source.buffer = buffer;
+    source.connect(gain).connect(audioContext.destination);
+    source.start();
+  }
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("#edit-post-btn-up, #edit-post-btn-down, #main-post-editor-form")) enableSound();
+  }, true);
+  form.addEventListener("keydown", enableSound, true);
+
+  function positionWarning() {
+    const pin = !panel.hidden && !!session;
+    controls.classList.toggle("is-error-pinned", pin);
+    container.classList.toggle("has-pinned-error", pin);
+    spacer.hidden = !pin;
+    if (!pin) return;
+    const top = window.visualViewport?.offsetTop || 0;
+    const bounds = form.getBoundingClientRect();
+    container.style.setProperty("--schedule-viewport-top", `${top}px`);
+    controls.style.left = `${bounds.left}px`;
+    controls.style.width = `${bounds.width}px`;
+    spacer.style.height = `${controls.offsetHeight + 8}px`;
+  }
+  window.addEventListener("resize", positionWarning);
+  window.visualViewport?.addEventListener("resize", positionWarning);
+  window.visualViewport?.addEventListener("scroll", positionWarning);
+  if (window.ResizeObserver) new ResizeObserver(positionWarning).observe(controls);
   const preview = document.getElementById("schedule-day-preview");
   const picker = preview.querySelector("select");
   let previewDays = [];
@@ -42,10 +93,13 @@
 
   function report(error, expand = false) {
     if (!session) return;
-    if (expand || panel.hidden || message.textContent !== error) panel.open = true;
+    const isNew = !!error && (panel.hidden || message.textContent !== error);
+    if (expand || isNew) panel.open = true;
     message.textContent = error;
     panel.hidden = !error;
     rollback.hidden = session.valid == null;
+    positionWarning();
+    if (isNew) playError();
   }
 
   function store(s, draft) {
@@ -151,6 +205,7 @@
       s.editor.model.document.off("change:data", s.changed);
       try { localStorage.removeItem(s.key); } catch { /* Storage is optional. */ }
       panel.hidden = true;
+      positionWarning();
     },
     report,
   };

@@ -257,15 +257,17 @@
         <div id="main-post-editor" class="main-post-editor" hidden>
           <form id="main-post-editor-form" class="main-post-editor-form" action="{% url 'planner:post-edit' object.id %}">
             {% csrf_token %}
+            <div data-draft-controls-spacer hidden></div>
             <div class="schedule-editor-controls" data-marker-controls="main">
               <div class="main-post-editor-actions main-post-editor-actions-top schedule-editor-save-actions">
                 <button type="submit" class="btn btn-success">Сохранить</button>
                 <button type="button" class="btn btn-secondary close-main-post-editor">Отмена</button>
               </div>
               {% include "planner/includes/calendar_marker_buttons.html" %}
-              <details id="schedule-draft-error" hidden>
+              <details id="schedule-draft-error" data-error-sound="{% static 'sounds/schedule-error.mp3' %}" hidden>
                 <summary>Ошибка в расписании</summary>
-                <div data-draft-message></div>
+                <div data-draft-message role="alert"></div>
+                <a href="{% url 'planner:faq' %}#schedule-validation" target="_blank" rel="noopener">Как исправить расписание (FAQ)</a>
                 <button type="button" class="btn btn-outline-secondary" data-draft-rollback hidden>Вернуть черновик до ошибки</button>
               </details>
               <button type="button" class="btn btn-outline-secondary" data-draft-undo-rollback hidden>Отменить откат</button>

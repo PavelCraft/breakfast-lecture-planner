@@ -85,7 +85,7 @@ def _week_monday(week_number, reference):
         candidates.append(monday)
     if not candidates:
         raise ScheduleStructureError(
-            [f"Неделя №{week_number} не существует ни в одном из ближайших лет."]
+            [f"Проверьте номер недели №{week_number} и укажите номер, соответствующий её датам."]
         )
     current_monday = reference - timedelta(days=reference.weekday())
     return min(candidates, key=lambda value: abs((value - current_monday).days))
@@ -112,7 +112,7 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
     errors = []
     if not week_markers:
         raise ScheduleStructureError(
-            ["Не найдено ни одного маркера недели вида «savaitė — 33»."]
+            ["Добавьте отдельный заголовок недели в формате «savaitė — 33», заменив 33 на нужный номер."]
         )
 
     marker_positions = []
@@ -121,7 +121,7 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
             marker_positions.append((top_tags.index(marker), marker, number))
         except ValueError:
             errors.append(
-                f"Не удалось безопасно определить границу недели «{_text(marker)}»."
+                f"Вынесите «{_text(marker)}» в отдельный заголовок перед расписанием этой недели."
             )
     marker_positions.sort(key=lambda item: item[0])
     days = []
@@ -151,15 +151,17 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
                 if match:
                     if candidate.name in {"ul", "ol", "li"} or candidate.find_parent(["ul", "ol", "li"]):
                         errors.append(
-                            f"В неделе №{number} заголовок «{_text(candidate)}» находится внутри списка. Вынесите его в отдельный заголовок."
+                            f"Вынесите «{_text(candidate)}» из маркированного списка недели №{number} и оформите отдельным заголовком: сейчас он внутри списка."
                         )
                     day_positions.append((offset, candidate, match))
                     break
-        if len(day_positions) != 7:
-            errors.append(
-                f"В неделе №{number} найдено {len(day_positions)} дней вместо 7."
-            )
-            continue
+        present = {WEEKDAYS[match.group(2).casefold()] for _, _, match in day_positions}
+        missing = [
+            f"{(monday + timedelta(days=index)).day} d. {name.capitalize()}"
+            for name, index in WEEKDAYS.items() if index not in present
+        ]
+        if missing:
+            errors.append(f"Добавьте в неделю №{number} отдельные заголовки дней: {', '.join(missing)}.")
         seen_weekdays = set()
         for day_index, (position, heading, match) in enumerate(day_positions):
             day_number = int(match.group(1))
@@ -167,17 +169,19 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
             expected = monday + timedelta(days=weekday)
             if weekday in seen_weekdays:
                 errors.append(
-                    f"В неделе №{number} день «{match.group(2)}» указан дважды."
+                    f"Объедините записи дня «{match.group(2)}» в неделе №{number} под одним заголовком."
                 )
             seen_weekdays.add(weekday)
             if weekday != day_index:
-                errors.append(f"В неделе №{number} дни должны идти по порядку, с понедельника по воскресенье.")
+                instruction = f"Расположите дни недели №{number} по порядку, с понедельника по воскресенье."
+                if not missing and instruction not in errors:
+                    errors.append(instruction)
             if expected.day != day_number:
                 errors.append(
-                    f"В неделе №{number} заголовок «{_text(heading)}» не совпадает с датой {expected:%d.%m.%Y}."
+                    f"В неделе №{number} замените «{_text(heading)}» на «{expected.day} d. {match.group(2).capitalize()}»."
                 )
             next_position = (
-                day_positions[day_index + 1][0] if day_index + 1 < 7 else len(block)
+                day_positions[day_index + 1][0] if day_index + 1 < len(day_positions) else len(block)
             )
             content_nodes = block[position + 1 : next_position]
             if day_index == len(day_positions) - 1:
@@ -187,7 +191,7 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
     current_monday = reference_date - timedelta(days=reference_date.weekday())
     if require_current_week and not any(monday == current_monday for monday, _ in week_blocks):
         errors.append(
-            f"Не найдено расписание текущей недели, начинающейся {current_monday:%d.%m.%Y}."
+            f"Добавьте текущую неделю «savaitė — {current_monday.isocalendar().week}», которая начинается {current_monday:%d.%m.%Y}."
         )
     if errors:
         raise ScheduleStructureError(errors)
@@ -204,9 +208,9 @@ def validate_schedule_edit(html, previous_html, reference_date):
     missing = sorted({m for m, _ in previous.week_blocks} - {m for m, _ in parsed.week_blocks})
     if missing:
         raise ScheduleStructureError([
-            "Нельзя удалить целые недели обычным сохранением: "
+            "Верните в черновик опубликованные недели: "
             + ", ".join(f"№{m.isocalendar().week} (с {m:%d.%m.%Y})" for m in missing)
-            + ". Верните их в черновик."
+            + "."
         ])
     return parsed
 
