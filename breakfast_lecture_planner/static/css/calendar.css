@@ -896,8 +896,14 @@
   top: var(--schedule-editor-controls-height, 0px) !important;
 }
 
-#schedule-draft-error {
+.schedule-draft-notices {
+  display: flex;
   flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.schedule-draft-notices details {
   min-width: 0;
   padding: 4px 8px;
   border-left: 3px solid #ad4336;
@@ -905,7 +911,25 @@
   font-size: .9rem;
 }
 
-#schedule-draft-error summary { cursor: pointer; }
+.schedule-draft-notices details[open] { flex-basis: 100%; }
+.schedule-draft-notices summary { cursor: pointer; }
+#schedule-draft-error { background: #fce7e4; }
+#schedule-draft-warning {
+  background: #fff0b5;
+  color: #624900;
+  border-color: #b88612;
+}
+#schedule-draft-warning ol {
+  padding-inline-start: 1.5em;
+  margin-bottom: 0;
+}
+
+.schedule-draft-notice-body {
+  max-height: var(--schedule-notice-body-height, 18vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
 
 .schedule-editor-controls.is-error-pinned {
   position: fixed;
@@ -921,8 +945,6 @@
 #schedule-draft-error a { display: inline-block; margin-right: .5em; }
 
 #schedule-draft-error [data-draft-message] {
-  max-height: 18vh;
-  overflow: auto;
   white-space: pre-line;
 }
 

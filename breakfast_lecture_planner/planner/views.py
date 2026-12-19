@@ -30,7 +30,7 @@ from .forms import (
 )
 from .models import CalendarPeriod, DailySchedule, HomeScene, LunchParticipant, Post, ScheduleEditLock
 from .services.calendar_markers import categories_in_html, decorated_main_content, public_day_content
-from .services.schedule_parser import ScheduleStructureError, parse_schedule, validate_schedule_edit
+from .services.schedule_parser import ScheduleStructureError, parse_schedule, schedule_timing_warnings, validate_schedule_edit
 from .services.schedule_sync import sync_daily_schedules, sync_day_to_main_schedule
 from .services.vaishnava_calendar_sync import (
     sync_calendar_post_to_main,
@@ -638,8 +638,14 @@ class PostUpdateView(UpdateView):
             try:
                 parsed = validate_schedule_edit(form.cleaned_data["content"], previous_content, _vilnius_today())
             except ScheduleStructureError as error:
-                return JsonResponse({"error": str(error)}, status=400)
-            result = {"day_dates": [day.date.isoformat() for day in parsed.days]}
+                return JsonResponse({
+                    "error": str(error),
+                    "warnings": schedule_timing_warnings(error.readable_days),
+                }, status=400)
+            result = {
+                "day_dates": [day.date.isoformat() for day in parsed.days],
+                "warnings": schedule_timing_warnings(parsed.days),
+            }
             if request.POST.get("preview") == "1":
                 result["preview"] = [
                     {"date": day.date.isoformat(), "text": BeautifulSoup(day.content, "html.parser").get_text("\n", strip=True)}

@@ -5,6 +5,8 @@
   const rollback = panel.querySelector("[data-draft-rollback]");
   const undo = form.querySelector("[data-draft-undo-rollback]");
   const message = panel.querySelector("[data-draft-message]");
+  const warningPanel = document.getElementById("schedule-draft-warning");
+  const warningList = warningPanel.querySelector("ol");
   const controls = panel.closest(".schedule-editor-controls");
   const container = form.closest(".main-post-editor");
   const spacer = form.querySelector("[data-draft-controls-spacer]");
@@ -40,7 +42,7 @@
   form.addEventListener("keydown", enableSound, true);
 
   function positionWarning() {
-    const pin = !panel.hidden && !!session;
+    const pin = (!panel.hidden || !warningPanel.hidden) && !!session;
     controls.classList.toggle("is-error-pinned", pin);
     container.classList.toggle("has-pinned-error", pin);
     spacer.hidden = !pin;
@@ -48,6 +50,8 @@
     const top = window.visualViewport?.offsetTop || 0;
     const bounds = form.getBoundingClientRect();
     container.style.setProperty("--schedule-viewport-top", `${top}px`);
+    const height = window.visualViewport?.height || window.innerHeight;
+    container.style.setProperty("--schedule-notice-body-height", `${Math.min(180, height * 0.18)}px`);
     controls.style.left = `${bounds.left}px`;
     controls.style.width = `${bounds.width}px`;
     spacer.style.height = `${controls.offsetHeight + 8}px`;
@@ -96,10 +100,25 @@
     const isNew = !!error && (panel.hidden || message.textContent !== error);
     if (expand || isNew) panel.open = true;
     message.textContent = error;
+    const count = error ? error.split("\n").filter(Boolean).length : 0;
+    panel.querySelector("summary").textContent = count > 1 ? `Ошибка (${count})` : "Ошибка";
     panel.hidden = !error;
     rollback.hidden = session.valid == null;
     positionWarning();
     if (isNew) playError();
+  }
+
+  function showWarnings(warnings = []) {
+    warningPanel.hidden = !warnings.length;
+    if (!warnings.length) warningPanel.open = false;
+    warningPanel.querySelector("summary").textContent = warnings.length > 1
+      ? `Предупреждение (${warnings.length})` : "Предупреждение";
+    warningList.replaceChildren(...warnings.map((warning) => {
+      const item = document.createElement("li");
+      item.textContent = warning;
+      return item;
+    }));
+    positionWarning();
   }
 
   function store(s, draft) {
@@ -135,6 +154,7 @@
       }
       if (draft !== s.editor.getData()) return;
       s.checked = draft;
+      showWarnings(result.warnings);
       report(response.ok ? "" : result.error || "Не удалось проверить расписание.");
     } catch {
       if (session === s && draft === s.editor.getData()) {
@@ -166,6 +186,7 @@
     start(editor, user) {
       const s = { editor, key: `main-schedule-draft:${user}`, base: editor.getData(), valid: null };
       session = s;
+      showWarnings();
       undo.hidden = true;
       preview.hidden = true;
       report("");
@@ -205,6 +226,7 @@
       s.editor.model.document.off("change:data", s.changed);
       try { localStorage.removeItem(s.key); } catch { /* Storage is optional. */ }
       panel.hidden = true;
+      showWarnings();
       positionWarning();
     },
     report,

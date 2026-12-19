@@ -264,12 +264,23 @@
                 <button type="button" class="btn btn-secondary close-main-post-editor">Отмена</button>
               </div>
               {% include "planner/includes/calendar_marker_buttons.html" %}
+              <div class="schedule-draft-notices">
               <details id="schedule-draft-error" data-error-sound="{% static 'sounds/schedule-error.mp3' %}" hidden>
-                <summary>Ошибка в расписании</summary>
+                <summary>Ошибка</summary>
+                <div class="schedule-draft-notice-body" tabindex="0" role="region" aria-label="Подробности ошибок">
                 <div data-draft-message role="alert"></div>
-                <a href="{% url 'planner:faq' %}#schedule-validation" target="_blank" rel="noopener">Как исправить расписание (FAQ)</a>
+                <a href="{% url 'planner:faq' %}#schedule-validation" target="_blank" rel="noopener">Как исправить ошибку (FAQ)</a>
                 <button type="button" class="btn btn-outline-secondary" data-draft-rollback hidden>Вернуть черновик до ошибки</button>
+                </div>
               </details>
+              <details id="schedule-draft-warning" hidden>
+                <summary>Предупреждение</summary>
+                <div class="schedule-draft-notice-body" tabindex="0" role="region" aria-label="Подробности предупреждений">
+                <ol aria-live="polite"></ol>
+                <a href="{% url 'planner:faq' %}#schedule-warnings" target="_blank" rel="noopener">Что означает предупреждение (FAQ)</a>
+                </div>
+              </details>
+              </div>
               <button type="button" class="btn btn-outline-secondary" data-draft-undo-rollback hidden>Отменить откат</button>
             </div>
             {{ editor_form.media }}

@@ -22,6 +22,7 @@ from planner.services.schedule_parser import (
     parse_week_number,
     replace_day_content,
     validate_schedule_edit,
+    schedule_timing_warnings,
 )
 from planner.services.schedule_archive import archive_previous_week
 
@@ -51,6 +52,32 @@ def week_html(year, week, wrapped=False):
 
 
 class ScheduleParserTests(TestCase):
+    def test_out_of_order_events_are_advisory_and_name_both_events(self):
+        source = week_html(2026, 51).replace(
+            "<p>day-1</p>",
+            "<ul><li>18:30 — Vakaro programa</li><li><b>7:50</b> — Šrimad-Bhagavatam</li></ul>",
+        )
+        parsed = parse_schedule(source, date(2026, 12, 14))
+        warnings = schedule_timing_warnings(parsed.days)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("14.12.2026", warnings[0])
+        self.assertIn("7:50 — Šrimad-Bhagavatam» указано после «18:30 — Vakaro programa", warnings[0])
+
+    def test_missing_week_heading_is_named_after_complete_previous_week(self):
+        following = week_html(2026, 52).split("</h2>", 1)[1]
+        with self.assertRaisesRegex(ScheduleStructureError, "savaitė — 52.*21 d. Pirmadienis"):
+            parse_schedule(week_html(2026, 51) + following, date(2026, 12, 14))
+
+    def test_schedule_advisories_name_unusual_event_repetition_invalid_time_and_empty_day(self):
+        source = week_html(2026, 51).replace(
+            "<p>day-1</p>",
+            "<ul><li>15:00 — Harinama</li><li>15:00 — Harinama</li><li>25:30 — Pietūs</li></ul>",
+        ).replace("<p>day-2</p>", "<p>#Pasninkas</p>")
+        warnings = schedule_timing_warnings(parse_schedule(source, date(2026, 12, 14)).days)
+        self.assertEqual(len(warnings), 4)
+        for expected in ("необычный день: понедельник", "несколько раз", "время 25:30", "Убедитесь, что так и должно быть"):
+            self.assertTrue(any(expected in warning for warning in warnings), warnings)
+
     def test_schedule_edit_cannot_drop_an_entire_week(self):
         reference = date(2026, 12, 14)
         current = week_html(2026, 51)
