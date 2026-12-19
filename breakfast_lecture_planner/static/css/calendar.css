@@ -925,7 +925,7 @@
 }
 
 .schedule-draft-notice-body {
-  max-height: var(--schedule-notice-body-height, 18vh);
+  max-height: var(--schedule-notice-body-height, 65vh);
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;

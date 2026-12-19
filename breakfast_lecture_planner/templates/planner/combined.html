@@ -411,8 +411,8 @@
       }
   };
 
-  const closeMainEditor = async () => {
-      window.mainScheduleDraft?.discard();
+  const closeMainEditor = async ({ restorePublished = false } = {}) => {
+      window.mainScheduleDraft?.discard({ restorePublished });
       mainPostEditor.hidden = true;
       postContent.hidden = false;
       await window.scheduleEditLock.release('main-schedule');
@@ -421,7 +421,11 @@
   editPostButtonUp?.addEventListener('click', openMainPostEditor);
   editPostButtonDown?.addEventListener('click', openMainPostEditor);
   closeMainPostEditorButtons.forEach((button) => {
-      button.addEventListener('click', closeMainEditor);
+      button.addEventListener('click', () => {
+          if (window.mainScheduleDraft?.hasChanges() &&
+              !window.confirm('Отменить все внесённые изменения?')) return;
+          closeMainEditor({ restorePublished: true });
+      });
   });
 
   mainPostEditorForm?.addEventListener('submit', function(event) {

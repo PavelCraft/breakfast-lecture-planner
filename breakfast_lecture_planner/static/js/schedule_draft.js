@@ -51,7 +51,9 @@
     const bounds = form.getBoundingClientRect();
     container.style.setProperty("--schedule-viewport-top", `${top}px`);
     const height = window.visualViewport?.height || window.innerHeight;
-    container.style.setProperty("--schedule-notice-body-height", `${Math.min(180, height * 0.18)}px`);
+    const openBody = controls.querySelector("details[open]:not([hidden]) .schedule-draft-notice-body");
+    const controlsHeight = controls.offsetHeight - (openBody?.offsetHeight || 0);
+    container.style.setProperty("--schedule-notice-body-height", `${Math.max(32, height - controlsHeight - 64)}px`);
     controls.style.left = `${bounds.left}px`;
     controls.style.width = `${bounds.width}px`;
     spacer.style.height = `${controls.offsetHeight + 8}px`;
@@ -98,7 +100,9 @@
   function report(error, expand = false) {
     if (!session) return;
     const isNew = !!error && (panel.hidden || message.textContent !== error);
-    if (expand || isNew) panel.open = true;
+    if (error && (expand || isNew)) panel.open = true;
+    if (!error) panel.open = false;
+    if (panel.open) warningPanel.open = false;
     message.textContent = error;
     const count = error ? error.split("\n").filter(Boolean).length : 0;
     panel.querySelector("summary").textContent = count > 1 ? `Ошибка (${count})` : "Ошибка";
@@ -109,8 +113,11 @@
   }
 
   function showWarnings(warnings = []) {
+    const isNew = warnings.length && JSON.stringify(warnings) !== warningPanel.dataset.messages;
+    warningPanel.dataset.messages = JSON.stringify(warnings);
     warningPanel.hidden = !warnings.length;
     if (!warnings.length) warningPanel.open = false;
+    else if (!panel.open && isNew) warningPanel.open = true;
     warningPanel.querySelector("summary").textContent = warnings.length > 1
       ? `Предупреждение (${warnings.length})` : "Предупреждение";
     warningList.replaceChildren(...warnings.map((warning) => {
@@ -120,6 +127,16 @@
     }));
     positionWarning();
   }
+
+  panel.addEventListener("toggle", () => {
+    if (panel.open && !panel.hidden) warningPanel.open = false;
+    else if (!warningPanel.hidden && session) warningPanel.open = true;
+    positionWarning();
+  });
+  warningPanel.querySelector("summary").addEventListener("click", (event) => {
+    if (panel.open && !panel.hidden) event.preventDefault();
+  });
+  warningPanel.addEventListener("toggle", positionWarning);
 
   function store(s, draft) {
     try {
@@ -218,12 +235,16 @@
       editor.model.document.on("change:data", s.changed);
       schedule(s, 0);
     },
-    discard() {
+    hasChanges() {
+      return !!session && session.editor.getData() !== session.base;
+    },
+    discard({ restorePublished = false } = {}) {
       if (!session) return;
       const s = session;
       session = null;
       clearTimeout(s.timer);
       s.editor.model.document.off("change:data", s.changed);
+      if (restorePublished && s.editor.getData() !== s.base) s.editor.setData(s.base);
       try { localStorage.removeItem(s.key); } catch { /* Storage is optional. */ }
       panel.hidden = true;
       showWarnings();
