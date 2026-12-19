@@ -180,8 +180,8 @@
       }
       if (draft !== s.editor.getData()) return;
       s.checked = draft;
-      showWarnings(result.warnings);
       report(response.ok ? "" : result.error || "Не удалось проверить расписание.");
+      showWarnings(result.warnings);
     } catch {
       if (session === s && draft === s.editor.getData()) {
         report("Не удалось проверить расписание. Черновик не опубликован.");

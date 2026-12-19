@@ -176,21 +176,20 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
         previous_monday = monday
         block = top_tags[start:end]
         week_blocks.append((monday, block))
-        errors_before_week = len(errors)
-        days_before_week = len(days)
         day_positions = []
+        nested_positions = set()
         for offset, node in enumerate(block):
             candidates = [node, *node.find_all(True)]
             for candidate in candidates:
                 match = DAY_MARKER.fullmatch(_text(candidate).casefold())
                 if match:
                     if candidate.name in {"ul", "ol", "li"} or candidate.find_parent(["ul", "ol", "li"]):
+                        nested_positions.add(offset)
                         errors.append(
                             f"Вынесите «{_text(candidate)}» из маркированного списка недели №{number} и оформите отдельным заголовком: сейчас он внутри списка."
                         )
                     day_positions.append((offset, candidate, match))
                     break
-        present = {WEEKDAYS[match.group(2).casefold()] for _, _, match in day_positions}
         if len(day_positions) > 7 and [
             WEEKDAYS[match.group(2).casefold()] for _, _, match in day_positions[:8]
         ] == [0, 1, 2, 3, 4, 5, 6, 0]:
@@ -202,7 +201,10 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
                 [(heading, match) for _, heading, match in day_positions[7:]],
                 monday + timedelta(days=7) if anchored else None,
             ))
-            continue
+            block = block[:day_positions[7][0]]
+            day_positions = day_positions[:7]
+        weekdays = [WEEKDAYS[match.group(2).casefold()] for _, _, match in day_positions]
+        present = set(weekdays)
         missing = [
             f"{(monday + timedelta(days=index)).day} d. {name.capitalize()}"
             for name, index in WEEKDAYS.items() if index not in present
@@ -234,9 +236,13 @@ def parse_schedule(html, reference_date=None, *, require_current_week=True):
             if day_index == len(day_positions) - 1:
                 content_nodes = _without_trailing_week_separator(content_nodes)
             content = "".join(str(node) for node in content_nodes).strip()
-            days.append(ParsedDay(expected, content))
-        if len(errors) == errors_before_week:
-            readable_days.extend(days[days_before_week:])
+            day = ParsedDay(expected, content)
+            days.append(day)
+            # Keep advisory checks for other identifiable days even when this
+            # week cannot be published, without guessing ambiguous boundaries.
+            if (expected.day == day_number and weekdays.count(weekday) == 1
+                    and position not in nested_positions and next_position not in nested_positions):
+                readable_days.append(day)
     current_monday = reference_date - timedelta(days=reference_date.weekday())
     if require_current_week and not any(monday == current_monday for monday, _ in week_blocks):
         errors.append(

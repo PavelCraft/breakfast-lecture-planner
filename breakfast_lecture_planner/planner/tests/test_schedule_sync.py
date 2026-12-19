@@ -690,6 +690,23 @@ class ScheduleEditingTests(TestCase):
         )
         notify.assert_not_called()
 
+    def test_draft_reports_error_and_warning_in_same_week(self):
+        today = timezone.localdate()
+        monday = today - timedelta(days=today.weekday())
+        draft = week_html(*monday.isocalendar()[:2])
+        draft = draft.replace("<p>day-1</p>", "<p>15:00 — Harinama</p>")
+        draft = draft[:draft.rindex("<h6")]
+        self.first.post(reverse("planner:schedule_edit_lock"), {"action": "acquire", "token": "first"})
+        response = self.first.post(
+            reverse("planner:post-edit", args=[12]),
+            {"action": "validate-schedule-draft", "content": draft, "edit_lock_token": "first"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("Sekmadienis", response.json()["error"])
+        self.assertTrue(any("15:00 — Harinama" in warning for warning in response.json()["warnings"]))
+        self.assertEqual(Post.objects.get(pk=12).content, self.content)
+
     def test_validating_schedule_draft_uses_submitted_text_without_saving(self):
         today = timezone.localdate()
         monday = today - timedelta(days=today.weekday())
