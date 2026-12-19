@@ -390,6 +390,17 @@ class ScheduleEditLockView(View):
                 return JsonResponse({"error": "Страница не найдена."}, status=404)
             lock = _active_schedule_lock(scope)
             if action == "acquire":
+                # Only tokens issued by a browser using a held Web Lock can
+                # replace a leftover lease from that same browser and account.
+                browser_token = re.fullmatch(r"browser:([a-f0-9]{24}):[a-f0-9]{24}", token)
+                previous_browser = re.fullmatch(r"browser:([a-f0-9]{24}):[a-f0-9]{24}", lock.token) if lock else None
+                if (lock and lock.user_id == request.user.id and lock.token != token
+                        and browser_token and previous_browser
+                        and browser_token[1] == previous_browser[1]):
+                    lock.token = token
+                    lock.expires_at = timezone.now() + LOCK_LIFETIME
+                    lock.save(update_fields=["token", "expires_at"])
+                    return JsonResponse({"acquired": True})
                 if lock and (lock.token != token or lock.user_id != request.user.id):
                     return JsonResponse({
                         "error": f"Эту страницу уже редактирует {lock.user.get_username()}. Дождитесь сохранения или выхода из режима редактирования.",

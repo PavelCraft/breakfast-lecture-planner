@@ -211,6 +211,22 @@ class ScheduleEditingTests(TestCase):
         self.first.force_login(self.user)
         self.second.force_login(self.user)
 
+    def test_browser_can_replace_its_own_stale_lease_without_affecting_other_browsers(self):
+        url = reverse("planner:schedule_edit_lock")
+        previous = f"browser:{'a' * 24}:{'b' * 24}"
+        replacement = f"browser:{'a' * 24}:{'c' * 24}"
+        other_browser = f"browser:{'d' * 24}:{'e' * 24}"
+
+        def lock(action, token):
+            return self.first.post(url, {"action": action, "token": token}).status_code
+
+        self.assertEqual(lock("acquire", previous), 200)
+        self.assertEqual(lock("acquire", other_browser), 409)
+        self.assertEqual(lock("acquire", replacement), 200)
+        self.assertEqual(lock("release", previous), 200)
+        self.assertEqual(lock("renew", replacement), 200)
+        self.assertEqual(lock("renew", previous), 409)
+
     def test_late_heartbeat_cannot_recreate_released_lock(self):
         url = reverse("planner:schedule_edit_lock")
         for action in ("acquire", "renew", "release"):
