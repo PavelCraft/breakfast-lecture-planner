@@ -78,6 +78,14 @@ class ScheduleParserTests(TestCase):
         for expected in ("необычный день: понедельник", "несколько раз", "время 25:30", "Убедитесь, что так и должно быть"):
             self.assertTrue(any(expected in warning for warning in warnings), warnings)
 
+    def test_harinama_in_a_persons_name_is_not_an_event(self):
+        source = week_html(2026, 52).replace(
+            "<p>day-3</p>",
+            "<ul><li>pusryčiai — Harinama Cintamani matadži</li>"
+            "<li>15:00 — Harinama Cintamani matadži</li></ul>",
+        )
+        self.assertEqual(schedule_timing_warnings(parse_schedule(source, date(2026, 12, 23)).days), [])
+
     def test_schedule_edit_cannot_drop_an_entire_week(self):
         reference = date(2026, 12, 14)
         current = week_html(2026, 51)

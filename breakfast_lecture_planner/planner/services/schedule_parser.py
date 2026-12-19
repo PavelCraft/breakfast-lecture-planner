@@ -266,7 +266,7 @@ def validate_schedule_edit(html, previous_html, reference_date):
 
 EVENT_TIME = re.compile(r"^(\d{1,2})[:.](\d{2})(?=\s|[–—-]|$)")
 REGULAR_EVENTS = (
-    (re.compile(r"\bharinama\b", re.I), 6),
+    (re.compile(r"^(?:(?:[01]?\d|2[0-3])[:.][0-5]\d\s*(?:[–—-]\s*)?)?harinama[.!]?$", re.I), 6),
     (re.compile(r"\bsekmadieninė svečių programa\b", re.I), 6),
     (re.compile(r"\bkirtanų vakaras\b", re.I), 2),
     (re.compile(r"\bbhakta programa\b", re.I), 3),
