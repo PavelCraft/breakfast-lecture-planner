@@ -42,23 +42,32 @@
   form.addEventListener("keydown", enableSound, true);
 
   function positionWarning() {
-    const pin = (!panel.hidden || !warningPanel.hidden) && !!session;
-    controls.classList.toggle("is-error-pinned", pin);
-    container.classList.toggle("has-pinned-error", pin);
-    spacer.hidden = !pin;
-    if (!pin) return;
     const top = window.visualViewport?.offsetTop || 0;
     const bounds = form.getBoundingClientRect();
+    const toolbar = form.querySelector(".ck-editor__top");
+    const pin = !!session && bounds.top <= top && bounds.bottom > top;
+    controls.classList.toggle("is-error-pinned", pin);
+    container.classList.toggle("has-pinned-toolbars", pin);
+    spacer.hidden = !pin;
     container.style.setProperty("--schedule-viewport-top", `${top}px`);
     const height = window.visualViewport?.height || window.innerHeight;
     const openBody = controls.querySelector("details[open]:not([hidden]) .schedule-draft-notice-body");
     const controlsHeight = controls.offsetHeight - (openBody?.offsetHeight || 0);
     container.style.setProperty("--schedule-notice-body-height", `${Math.max(32, height - controlsHeight - 64)}px`);
+    if (!pin) {
+      controls.style.removeProperty("left");
+      controls.style.removeProperty("width");
+      return;
+    }
     controls.style.left = `${bounds.left}px`;
     controls.style.width = `${bounds.width}px`;
-    spacer.style.height = `${controls.offsetHeight + 8}px`;
+    container.style.setProperty("--schedule-toolbar-left", `${bounds.left}px`);
+    container.style.setProperty("--schedule-toolbar-width", `${bounds.width}px`);
+    container.style.setProperty("--schedule-editor-controls-height", `${controls.offsetHeight}px`);
+    spacer.style.height = `${controls.offsetHeight + (toolbar?.offsetHeight || 0)}px`;
   }
   window.addEventListener("resize", positionWarning);
+  window.addEventListener("scroll", positionWarning, { passive: true });
   window.visualViewport?.addEventListener("resize", positionWarning);
   window.visualViewport?.addEventListener("scroll", positionWarning);
   if (window.ResizeObserver) new ResizeObserver(positionWarning).observe(controls);
