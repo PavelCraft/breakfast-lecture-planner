@@ -42,7 +42,7 @@ def is_admin(user):
     return user.groups.filter(name="Админ").exists()
 
 
-LOCK_LIFETIME = timedelta(hours=2)
+LOCK_LIFETIME = timedelta(minutes=3)
 VILNIUS_TIME_ZONE = ZoneInfo("Europe/Vilnius")
 
 
@@ -394,12 +394,19 @@ class ScheduleEditLockView(View):
                     return JsonResponse({
                         "error": f"Эту страницу уже редактирует {lock.user.get_username()}. Дождитесь сохранения или выхода из режима редактирования.",
                         "locked_by": lock.user.get_username(),
+                        "same_user": lock.user_id == request.user.id,
                     }, status=409)
                 if lock:
                     lock.expires_at = timezone.now() + LOCK_LIFETIME
                     lock.save(update_fields=["expires_at"])
                 else:
                     ScheduleEditLock.objects.create(scope=scope, user=request.user, token=token, expires_at=timezone.now() + LOCK_LIFETIME)
+                return JsonResponse({"acquired": True})
+            if action == "renew":
+                if not lock or lock.token != token or lock.user_id != request.user.id:
+                    return JsonResponse({"error": "Блокировка редактирования больше не принадлежит этой вкладке."}, status=409)
+                lock.expires_at = timezone.now() + LOCK_LIFETIME
+                lock.save(update_fields=["expires_at"])
                 return JsonResponse({"acquired": True})
             if action == "release":
                 ScheduleEditLock.objects.filter(scope=scope, token=token, user=request.user).delete()

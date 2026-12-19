@@ -5,17 +5,20 @@
   let heartbeat = null;
   const csrfToken = () => document.querySelector('[name="csrfmiddlewaretoken"]')?.value || "";
 
+  const requestBody = (action) => new URLSearchParams({
+    csrfmiddlewaretoken: csrfToken(), action, token, scope,
+  });
+
   async function request(action) {
-    const body = new FormData();
-    body.append("csrfmiddlewaretoken", csrfToken());
-    body.append("action", action);
-    body.append("token", token);
-    body.append("scope", scope);
     const response = await fetch(window.scheduleEditLockUrl, {
-      method: "POST", body, headers: { "X-Requested-With": "XMLHttpRequest" },
+      method: "POST", body: requestBody(action), headers: { "X-Requested-With": "XMLHttpRequest" },
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Не удалось изменить блокировку редактирования.");
+    if (!response.ok) {
+      const error = new Error(data.error || "Не удалось изменить блокировку редактирования.");
+      error.retryOwnLock = response.status === 409 && data.same_user;
+      throw error;
+    }
     return data;
   }
 
@@ -23,10 +26,17 @@
     token,
     async acquire(nextOwner) {
       if (owner && owner !== nextOwner) throw new Error("Сначала сохраните изменения или выйдите из уже открытого режима редактирования.");
-      await request("acquire");
+      try {
+        await request("acquire");
+      } catch (error) {
+        if (!error.retryOwnLock) throw error;
+        // The closing tab's release may still be in flight.
+        await new Promise((resolve) => window.setTimeout(resolve, 600));
+        await request("acquire");
+      }
       owner = nextOwner;
       window.clearInterval(heartbeat);
-      heartbeat = window.setInterval(() => request("acquire").catch(console.error), 5 * 60 * 1000);
+      heartbeat = window.setInterval(() => request("renew").catch(console.error), 25 * 1000);
     },
     async release(currentOwner) {
       if (owner && owner !== currentOwner) return;
@@ -46,13 +56,24 @@
     localStorage.setItem("schedule-data-updated", updatedAt);
   };
 
-  window.addEventListener("pagehide", () => {
+  window.addEventListener("pagehide", (event) => {
     if (!owner) return;
-    const body = new FormData();
-    body.append("csrfmiddlewaretoken", csrfToken());
-    body.append("action", "release");
-    body.append("token", token);
-    body.append("scope", scope);
-    navigator.sendBeacon(window.scheduleEditLockUrl, body);
+    window.clearInterval(heartbeat);
+    heartbeat = null;
+    if (!event.persisted) owner = null;
+    const body = requestBody("release");
+    try {
+      if (navigator.sendBeacon?.(window.scheduleEditLockUrl, body)) return;
+    } catch { /* Try a keepalive request if Beacon is unavailable. */ }
+    fetch(window.scheduleEditLockUrl, { method: "POST", body, keepalive: true }).catch(console.error);
+  });
+
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && owner) window.scheduleEditLock.acquire(owner).catch(console.error);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (owner && heartbeat !== null && document.visibilityState === "visible") {
+      request("renew").catch(console.error);
+    }
   });
 })();

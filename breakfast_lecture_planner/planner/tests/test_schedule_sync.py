@@ -211,6 +211,13 @@ class ScheduleEditingTests(TestCase):
         self.first.force_login(self.user)
         self.second.force_login(self.user)
 
+    def test_late_heartbeat_cannot_recreate_released_lock(self):
+        url = reverse("planner:schedule_edit_lock")
+        for action in ("acquire", "renew", "release"):
+            self.assertEqual(self.first.post(url, {"action": action, "token": "first"}).status_code, 200)
+        self.assertEqual(self.first.post(url, {"action": "renew", "token": "first"}).status_code, 409)
+        self.assertEqual(self.first.post(url, {"action": "acquire", "token": "second"}).status_code, 200)
+
     def test_second_tab_cannot_acquire_lock(self):
         url = reverse("planner:schedule_edit_lock")
         self.assertEqual(
